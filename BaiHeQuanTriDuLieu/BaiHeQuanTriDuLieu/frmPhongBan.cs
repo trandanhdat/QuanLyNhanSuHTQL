@@ -174,5 +174,40 @@ namespace BaiHeQuanTriDuLieu
                 this.Close();
             }
         }
+
+        private void btnTimKiem_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                string tenPhongBan = txttenphongban.Text.Trim();
+                if (string.IsNullOrWhiteSpace(tenPhongBan))
+                {
+                    MessageBox.Show("Vui lòng nhập tên phòng ban để tìm kiếm.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // Tìm kiếm phòng ban theo tên
+                string sql = "SELECT * FROM PhongBan WHERE TenPhongBan LIKE @TenPhongBan";
+                SqlParameter[] parameters = new SqlParameter[]
+                {
+            new SqlParameter("@TenPhongBan", $"%{tenPhongBan}%")
+                };
+
+                DataTable result = TruyXuatCSDL.LayBang(sql, parameters);
+                if (result.Rows.Count > 0)
+                {
+                    dgvMain.DataSource = result;
+                    MessageBox.Show($"Tìm thấy {result.Rows.Count} kết quả.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    MessageBox.Show("Không tìm thấy phòng ban nào.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Lỗi tìm kiếm: {ex.Message}", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
     }
 }

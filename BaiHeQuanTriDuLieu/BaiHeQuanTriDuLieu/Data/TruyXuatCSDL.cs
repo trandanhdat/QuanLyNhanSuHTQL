@@ -11,7 +11,8 @@ namespace BaiHeQuanTriDuLieu.Data
 {
     internal class TruyXuatCSDL
     {
-        private static string duongDan = @"Data Source=.;Initial Catalog=quanLyNhanVien;Integrated Security=True;TrustServerCertificate=True;";
+        private static string duongDan = @"Data Source=.;Initial Catalog=quanLyNhanVien;Integrated Security=True;TrustServerCertificate=True";
+
         
         private static SqlConnection TaoKetNoi()
         {

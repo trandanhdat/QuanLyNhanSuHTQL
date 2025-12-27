@@ -1,14 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Data.SqlClient;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
-using BaiHeQuanTriDuLieu;
 using BaiHeQuanTriDuLieu.Data;
 
 namespace BaiHeQuanTriDuLieu
@@ -46,14 +39,24 @@ namespace BaiHeQuanTriDuLieu
 
         private void btnReSet_Click(object sender, EventArgs e)
         {
-            dgvMain.DataSource = TruyXuatCSDL.LayBang("SELECT * FROM vw_ChiTietBangLuong", null);
-           txtMaBangLuong.ResetText();
-            txtHeSoLuong.ResetText();
-            txtLuongCoBan.ResetText();
-            txtPhuCap.ResetText();
-            dtpNgayThang.Value = DateTime.Now;
-            cbMaNV.DataSource = TruyXuatCSDL.LayDanhSach("select MaNV from NhanVien", null);
-            dgvMain.ClearSelection();
+            try
+            {
+                dgvMain.DataSource = TruyXuatCSDL.LayBang("SELECT * FROM vw_ChiTietBangLuong", null);
+                txtMaBangLuong.ResetText();
+                txtHeSoLuong.ResetText();
+                txtLuongCoBan.ResetText();
+                txtPhuCap.ResetText();
+                dtpNgayThang.Value = DateTime.Now;
+
+                cbMaNV.DataSource = TruyXuatCSDL.LayDanhSach("SELECT MaNV FROM NhanVien", null);
+                cbMaNV.SelectedIndex = 0;
+
+                dgvMain.ClearSelection();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Lỗi làm mới: {ex.Message}", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void dgvMain_CellEnter(object sender, DataGridViewCellEventArgs e)
@@ -218,22 +221,24 @@ namespace BaiHeQuanTriDuLieu
         {
             try
             {
-                if (cbMaNV.SelectedItem == "All")
+                string sql = "SELECT * FROM vw_ChiTietBangLuong WHERE 1=1"; // Luôn đúng để dễ thêm điều kiện
+                List<SqlParameter> parameters = new List<SqlParameter>();
+
+                if (cbMaNV.SelectedItem.ToString() != "All") // Nếu chọn một nhân viên cụ thể
                 {
-                    MessageBox.Show("Vui lòng chọn mã nhân viên.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
+                    sql += " AND MaNV = @MaNV";
+                    parameters.Add(new SqlParameter("@MaNV", cbMaNV.SelectedItem.ToString()));
                 }
 
-                string sql = "SELECT * FROM vw_ChiTietBangLuong WHERE MaNV = @MaNV OR NgayThang = @NgayThang";
-
-                SqlParameter[] parameters = new SqlParameter[]
+                if (dtpNgayThang.Checked) // Nếu chọn ngày/tháng
                 {
-                    new SqlParameter("@MaNV", cbMaNV.SelectedItem.ToString()), 
-                    new SqlParameter("@NgayThang", dtpNgayThang.Value.Date) 
-                };
+                    sql += " AND MONTH(NgayThang) = @Thang AND YEAR(NgayThang) = @Nam";
+                    parameters.Add(new SqlParameter("@Thang", dtpNgayThang.Value.Month));
+                    parameters.Add(new SqlParameter("@Nam", dtpNgayThang.Value.Year));
+                }
 
-                // Thực hiện truy vấn và hiển thị kết quả
-                dgvMain.DataSource = TruyXuatCSDL.LayBang(sql, parameters);
+                // Thực hiện truy vấn
+                dgvMain.DataSource = TruyXuatCSDL.LayBang(sql, parameters.ToArray());
 
                 if (dgvMain.Rows.Count == 0)
                 {
@@ -243,6 +248,157 @@ namespace BaiHeQuanTriDuLieu
             catch (Exception ex)
             {
                 MessageBox.Show($"Lỗi tìm kiếm: {ex.Message}", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void btnTinhLuong_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                // Kiểm tra mã nhân viên được chọn
+                if (cbMaNV.SelectedItem == null || cbMaNV.SelectedItem.ToString() == "All")
+                {
+                    MessageBox.Show("Vui lòng chọn mã nhân viên.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                if (!int.TryParse(cbMaNV.SelectedItem.ToString(), out int maNV))
+                {
+                    MessageBox.Show("Mã nhân viên không hợp lệ.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // Lấy tháng và năm
+                int thang = dtpNgayThang.Value.Month;
+                int nam = dtpNgayThang.Value.Year;
+
+                // Lấy MaChucVu từ bảng NhanVien
+                string sqlGetChucVu = "SELECT MaChucVu FROM NhanVien WHERE MaNV = @MaNV";
+                SqlParameter[] paramGetChucVu = new SqlParameter[]
+                {
+            new SqlParameter("@MaNV", maNV)
+                };
+
+                object maChucVuObj = truyXuatCSDL.lay1DuLieu(sqlGetChucVu, paramGetChucVu);
+                if (maChucVuObj == null || !int.TryParse(maChucVuObj.ToString(), out int maChucVu))
+                {
+                    MessageBox.Show("Không tìm thấy chức vụ cho nhân viên.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // Xét LuongCoBan, HeSoLuong, PhuCap theo MaChucVu
+                decimal luongCoBan = 0;
+                decimal heSoLuong = 0;
+                decimal phuCap = 0;
+
+                switch (maChucVu)
+                {
+                    case 1:
+                        luongCoBan = 5000000;
+                        heSoLuong = 1.40m;
+                        phuCap = 500000;
+                        break;
+                    case 2:
+                        luongCoBan = 10000000;
+                        heSoLuong = 1.40m;
+                        phuCap = 1000000;
+                        break;
+                    case 3:
+                        luongCoBan = 6000000;
+                        heSoLuong = 1.30m;
+                        phuCap = 600000;
+                        break;
+                    case 4:
+                        luongCoBan = 10000000;
+                        heSoLuong = 1.30m;
+                        phuCap = 800000;
+                        break;
+                    case 5:
+                        luongCoBan = 7000000;
+                        heSoLuong = 1.40m;
+                        phuCap = 700000;
+                        break;
+                    case 6:
+                        luongCoBan = 5000000;
+                        heSoLuong = 1.20m;
+                        phuCap = 500000;
+                        break;
+                    default:
+                        MessageBox.Show("Chức vụ không hợp lệ.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                }
+
+                // Kiểm tra dữ liệu chấm công
+                string sqlCheckChamCong = "SELECT COUNT(1) FROM ChamCong WHERE MaNV = @MaNV AND MONTH(NgayThang) = @Thang AND YEAR(NgayThang) = @Nam";
+                SqlParameter[] paramCheckChamCong = new SqlParameter[]
+                {
+            new SqlParameter("@MaNV", maNV),
+            new SqlParameter("@Thang", thang),
+            new SqlParameter("@Nam", nam)
+                };
+
+                int hasData = Convert.ToInt32(truyXuatCSDL.lay1DuLieu(sqlCheckChamCong, paramCheckChamCong));
+                if (hasData == 0)
+                {
+                    MessageBox.Show("Không có dữ liệu chấm công cho tháng được chọn.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // Tính lương bằng công thức
+                decimal tongLuong = (luongCoBan / 26) * hasData * heSoLuong + phuCap;
+
+                // Kiểm tra nếu đã có bản ghi lương trong BangLuong
+                string sqlCheckBangLuong = "SELECT COUNT(1) FROM BangLuong WHERE MaNV = @MaNV AND MONTH(NgayThang) = @Thang AND YEAR(NgayThang) = @Nam";
+                SqlParameter[] paramCheckBangLuong = new SqlParameter[]
+                {
+            new SqlParameter("@MaNV", maNV),
+            new SqlParameter("@Thang", thang),
+            new SqlParameter("@Nam", nam)
+                };
+
+                int exist = Convert.ToInt32(truyXuatCSDL.lay1DuLieu(sqlCheckBangLuong, paramCheckBangLuong));
+                if (exist > 0)
+                {
+                    // Cập nhật lương nếu đã tồn tại
+                    string sqlUpdate = "UPDATE BangLuong SET LuongCoBan = @LuongCoBan, HeSoLuong = @HeSoLuong, PhuCap = @PhuCap, TongLuong = @TongLuong WHERE MaNV = @MaNV AND MONTH(NgayThang) = @Thang AND YEAR(NgayThang) = @Nam";
+                    SqlParameter[] paramUpdate = new SqlParameter[]
+                    {
+                new SqlParameter("@LuongCoBan", luongCoBan),
+                new SqlParameter("@HeSoLuong", heSoLuong),
+                new SqlParameter("@PhuCap", phuCap),
+                new SqlParameter("@TongLuong", tongLuong),
+                new SqlParameter("@MaNV", maNV),
+                new SqlParameter("@Thang", thang),
+                new SqlParameter("@Nam", nam)
+                    };
+
+                    TruyXuatCSDL.themSuaXoa(sqlUpdate, paramUpdate);
+                    MessageBox.Show("Lương đã được cập nhật thành công.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    // Thêm bản ghi mới nếu chưa tồn tại
+                    string sqlInsert = "INSERT INTO BangLuong (MaNV, NgayThang, LuongCoBan, HeSoLuong, PhuCap, TongLuong) VALUES (@MaNV, @NgayThang, @LuongCoBan, @HeSoLuong, @PhuCap, @TongLuong)";
+                    SqlParameter[] paramInsert = new SqlParameter[]
+                    {
+                new SqlParameter("@MaNV", maNV),
+                new SqlParameter("@NgayThang", new DateTime(nam, thang, 1)),
+                new SqlParameter("@LuongCoBan", luongCoBan),
+                new SqlParameter("@HeSoLuong", heSoLuong),
+                new SqlParameter("@PhuCap", phuCap),
+                new SqlParameter("@TongLuong", tongLuong)
+                    };
+
+                    TruyXuatCSDL.themSuaXoa(sqlInsert, paramInsert);
+                    MessageBox.Show("Lương đã được tính và lưu thành công.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+
+                // Làm mới bảng dữ liệu
+                btnReSet_Click(sender, e);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Lỗi tính lương: {ex.Message}", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }
